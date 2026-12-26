@@ -24,6 +24,27 @@ COLOURS = {"Supportive": ("#0072B2", "white"), "Neutral": ("#F0E442", "black"), 
 SCALE_MIN, SCALE_MAX = -6.0, 5.0   # ends of the severity bar
 IMPLICIT_COLOUR = "#4B2E83"
 
+# Example messages: the same four in each language (kind, insult, hate, implicit)
+EXAMPLES = {
+    "English": ["Thanks for helping me today, you're so kind!",
+                "Shut up, you ugly loser. Everyone hates you.",
+                "Immigrants are filthy vermin and they all deserve to die.",
+                "We are forced to economically support all of the so called 'asylum seekers'"],
+    "Malay": ["Terima kasih kerana tolong saya hari ini, awak baik sangat!",
+              "Diamlah, muka hodoh tak guna. Semua orang benci kau.",
+              "Pendatang ialah makhluk perosak yang kotor dan mereka semua patut mati.",
+              "Kita dipaksa menanggung semua yang kononnya 'pencari suaka' itu."],
+    "Chinese": ["谢谢你今天帮我，你真好！",
+                "闭嘴，你这个丑陋的废物。大家都讨厌你。",
+                "移民都是肮脏的害虫，他们全都该死。",
+                '我们被迫在经济上养活所有这些所谓的"寻求庇护者"。'],
+    "Tamil": ["இன்று எனக்கு உதவியதற்கு நன்றி, நீங்கள் மிகவும் அன்பானவர்!",
+              "வாயை மூடு, அசிங்கமான தோல்வியாளனே. எல்லோரும் உன்னை வெறுக்கிறார்கள்.",
+              "குடியேறிகள் அசுத்தமான பூச்சிகள், அவர்கள் அனைவரும் சாக வேண்டும்.",
+              "'புகலிடம் தேடுபவர்கள்' என்று சொல்லப்படும் அனைவரையும் பொருளாதார ரீதியாக ஆதரிக்க நாம் கட்டாயப்படுத்தப்படுகிறோம்."],
+}
+
+
 CSS = """<style>
 .block-container {max-width: 800px; padding-top: 3.5rem;}
 h1 {font-size: 2rem !important; line-height: 1.25 !important; letter-spacing: -0.01em;}
@@ -157,7 +178,9 @@ def check_page(config, models):
     with st.container(border=True, key="input_card"):
         text = st.text_area("Your message", key="message", height=120,
                             placeholder="Type or paste a message here, or click an example below")
-        st.pills("Or try an example", [e["text"] for e in config["examples"]], key="example", on_change=use_example)
+        language = st.segmented_control("Or try an example", list(EXAMPLES), default="English", key="language")
+        st.pills("Example messages", EXAMPLES[language or "English"], key="example", on_change=use_example,
+                 label_visibility="collapsed")
         check, clear, _ = st.columns([2, 1, 2])
         checked = check.button("Check message", type="primary", use_container_width=True)
         clear.button("Clear", on_click=clear_message, use_container_width=True)

@@ -1,0 +1,7 @@
+streamlit>=1.36
+torch>=2.2
+transformers>=4.44
+sentencepiece
+safetensors
+pandas>=2.1
+numpy

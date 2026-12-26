@@ -22,6 +22,36 @@ MODEL_DIR, MODEL_ZIP = HERE / "app_models", HERE / "app_models.zip"
 COLOURS = {"Supportive": ("#0072B2", "white"), "Neutral": ("#F0E442", "black"), "Mild": ("#E69F00", "black"),
            "Moderate": ("#D55E00", "white"), "Severe": ("#8C1C13", "white")}
 SCALE_MIN, SCALE_MAX = -6.0, 5.0   # ends of the severity bar
+IMPLICIT_COLOUR = "#4B2E83"
+
+CSS = """<style>
+.block-container {max-width: 800px; padding-top: 3.5rem;}
+h1 {font-size: 2rem !important; line-height: 1.25 !important; letter-spacing: -0.01em;}
+.verdict {font-size: 1.25rem; font-weight: 600; line-height: 1.45; margin: 0.75rem 0 1rem;}
+.panel {background: #fff; border: 1px solid #D9DEE8; border-radius: 12px; padding: 20px 24px; margin-bottom: 14px;}
+.panel-head {display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;}
+.panel-title {font-weight: 600;}
+.panel-score {color: #525C6E; font-size: 0.9rem; margin-top: 2px;}
+.badge {border-radius: 8px; padding: 5px 14px; font-size: 1.1rem; font-weight: 700;}
+.track {position: relative; padding-top: 20px; margin-top: 8px;}
+.marker {position: absolute; top: 0; transform: translateX(-50%); line-height: 1;}
+.levels {display: flex; gap: 3px;}
+.levels > div {flex: 1; min-width: 0; text-align: center; font-size: 0.82rem; color: #525C6E;}
+.levels .on {color: #1B2333; font-weight: 700;}
+.levels i {display: block; height: 14px; border-radius: 4px; margin-bottom: 6px;}
+.meter {position: relative; height: 14px; border-radius: 4px; background: #E3E7EF; margin-top: 18px;}
+.meter i {display: block; height: 100%; border-radius: 4px;}
+.meter b {position: absolute; top: -5px; width: 2px; height: 24px; background: #1B2333;}
+.meter-note {position: relative; height: 1.4rem; margin-top: 8px; font-size: 0.82rem; color: #525C6E;}
+.meter-note span {position: absolute; transform: translateX(-50%); white-space: nowrap;}
+h3 {font-size: 1.3rem !important;}
+.st-key-input_card {background: #fff; border-color: #D9DEE8; border-radius: 12px;}
+@media (max-width: 640px) {
+  h1 {font-size: 1.6rem !important;}
+  .panel {padding: 16px;}
+  .levels > div {font-size: 0.7rem;}
+}
+</style>"""
 
 
 # ---------- Same cleaning as in Data Preparation ----------
@@ -80,40 +110,59 @@ def summary(level, is_implicit):
             "Severe": "Strong signs of harassment. Review first."}[level]
 
 
-def severity_bar(severity, config):
-    edges = [SCALE_MIN, *config["cut_offs"], SCALE_MAX]
-    pos = (min(max(severity, SCALE_MIN), SCALE_MAX) - SCALE_MIN) / (SCALE_MAX - SCALE_MIN) * 100
-    parts = "".join(f'<div style="width:{(b - a) / (SCALE_MAX - SCALE_MIN) * 100:.2f}%;background:{COLOURS[l][0]}"></div>'
-                    for l, a, b in zip(config["levels"], edges, edges[1:]))
-    legend = "".join(f'<span style="margin-right:16px;white-space:nowrap"><span style="display:inline-block;width:12px;'
-                     f'height:12px;border-radius:3px;background:{COLOURS[l][0]};margin-right:6px"></span>{l}</span>'
-                     for l in config["levels"])
-    return (f'<div style="position:relative;padding-top:18px"><div style="position:absolute;top:0;left:{pos:.2f}%;'
-            f'transform:translateX(-50%);line-height:1">▼</div><div style="display:flex;height:20px;border-radius:6px;'
-            f'overflow:hidden">{parts}</div></div><div style="margin-top:10px;font-size:0.9rem;line-height:1.8">{legend}</div>')
+def severity_panel(severity, level, config):
+    """All levels are drawn equally wide so their names fit. The marker shows the place inside the level."""
+    levels, edges = config["levels"], [SCALE_MIN, *config["cut_offs"], SCALE_MAX]
+    i = levels.index(level)
+    inside = min(max((severity - edges[i]) / (edges[i + 1] - edges[i]), 0.04), 0.96)
+    pos = (i + inside) / len(levels) * 100
+    background, colour = COLOURS[level]
+    parts = "".join(f'<div class="{"on" if l == level else ""}"><i style="background:{COLOURS[l][0]}"></i>{l}</div>'
+                    for l in levels)
+    return (f'<div class="panel"><div class="panel-head"><div><div class="panel-title">Harassment severity</div>'
+            f'<div class="panel-score">Score: {severity:.2f}</div></div>'
+            f'<div class="badge" style="background:{background};color:{colour}">{level}</div></div>'
+            f'<div class="track"><div class="marker" style="left:{pos:.2f}%">▼</div>'
+            f'<div class="levels">{parts}</div></div></div>')
 
 
-def result_card(title, value, detail, background, colour):
-    return (f'<div style="background:{background};color:{colour};border-radius:12px;padding:18px 22px;min-height:132px">'
-            f'<div style="font-size:0.95rem">{title}</div><div style="font-size:2rem;font-weight:700;line-height:1.3">{value}</div>'
-            f'<div style="font-size:0.95rem">{detail}</div></div>')
+def implicit_panel(implicit, threshold, is_implicit):
+    background, colour = (IMPLICIT_COLOUR, "white") if is_implicit else ("#E3E7EF", "#1B2333")
+    bar = IMPLICIT_COLOUR if is_implicit else "#7A8499"
+    return (f'<div class="panel"><div class="panel-head"><div><div class="panel-title">Implicit toxicity</div>'
+            f'<div class="panel-score">Model score: {implicit:.2f}</div></div>'
+            f'<div class="badge" style="background:{background};color:{colour}">'
+            f'{"Found" if is_implicit else "None found"}</div></div>'
+            f'<div class="meter"><i style="width:{implicit * 100:.1f}%;background:{bar}"></i>'
+            f'<b style="left:{threshold * 100:.1f}%"></b></div>'
+            f'<div class="meter-note"><span style="left:{threshold * 100:.1f}%">Flagged from {threshold:.2f}</span></div></div>')
 
 
 # ---------- Pages ----------
+def use_example():
+    """Copies the clicked example into the message box, then unselects it so it can be clicked again."""
+    if st.session_state["example"]:
+        st.session_state["message"] = st.session_state["example"]
+    st.session_state["example"] = None
+
+
+def clear_message():
+    st.session_state["message"] = ""
+
+
 def check_page(config, models):
-    st.title("Harassment Severity & Implicit Toxicity Checker")
     st.write("Paste a social media message in English, Malay, Chinese or Tamil to see how severe it is "
              "and whether it contains implicit toxicity.")
 
-    examples = [e["text"] for e in config["examples"]]
-    pick = st.selectbox("Try an example (optional)", examples, index=None, placeholder="Choose an example message")
-    if pick != st.session_state.get("last_pick"):
-        st.session_state["last_pick"] = pick
-        if pick:
-            st.session_state["message"] = pick
-    text = st.text_area("Message", key="message", height=120, placeholder="Type or paste a message here")
+    with st.container(border=True, key="input_card"):
+        text = st.text_area("Your message", key="message", height=120,
+                            placeholder="Type or paste a message here, or click an example below")
+        st.pills("Or try an example", [e["text"] for e in config["examples"]], key="example", on_change=use_example)
+        check, clear, _ = st.columns([2, 1, 2])
+        checked = check.button("Check message", type="primary", use_container_width=True)
+        clear.button("Clear", on_click=clear_message, use_container_width=True)
 
-    if not st.button("Check message", type="primary"):
+    if not checked:
         return
     if not clean_text(text):
         st.warning("Please enter a message first.")
@@ -124,23 +173,17 @@ def check_page(config, models):
     threshold = config["implicit_threshold"]
     is_implicit = implicit >= threshold
 
-    left, right = st.columns(2)
-    left.markdown(result_card("Harassment severity", level, f"Score: {severity:.2f}", *COLOURS[level]),
-                  unsafe_allow_html=True)
-    right.markdown(result_card("Implicit toxicity", "Found" if is_implicit else "None found",
-                               f"Model score: {implicit:.2f} (flagged from {threshold:.2f})",
-                               *(("#4B2E83", "white") if is_implicit else ("#E9ECEF", "black"))), unsafe_allow_html=True)
-    st.write("")
-    st.markdown(severity_bar(severity, config), unsafe_allow_html=True)
-    st.info(summary(level, is_implicit))
+    st.markdown(f'<div class="verdict">{summary(level, is_implicit)}</div>'
+                + severity_panel(severity, level, config) + implicit_panel(implicit, threshold, is_implicit),
+                unsafe_allow_html=True)
     if too_long:
         st.warning(f"This message is long, so only the first {config['max_len']} tokens were checked.")
-    st.caption("Implicit toxicity means hidden harm. Open insults are covered by the severity level.")
-    st.caption("The models can be wrong. Use the result to decide what to review, not as a final decision.")
+    st.caption("Implicit toxicity means hidden harm. Open insults are covered by the severity level. "
+               "The models can be wrong. Use the result to decide what to review, not as a final decision.")
 
 
 def about_page(config, _):
-    st.title("About this app")
+    st.subheader("About this app")
     st.write("This app is part of the final year project **Cross-Platform Harassment Severity & Implicit Toxicity "
              "Classifier** by Chiam Huai Ren (23110201), Universiti Malaya, supervised by "
              "Prof. Ts. Dr. Vimala Balakrishnan.")
@@ -181,13 +224,18 @@ def about_page(config, _):
 
 
 def main():
-    st.set_page_config(page_title="Harassment Severity Checker", page_icon="🛡️", layout="centered")
+    st.set_page_config(page_title="Harassment Severity and Implicit Toxicity Classifier", page_icon="🛡️", layout="centered")
     if not (MODEL_DIR / "app_config.json").exists() and not MODEL_ZIP.exists():
         st.error("The models are missing. Put app_models.zip in the same folder as app.py, then refresh this page.")
         st.stop()
-    page = st.sidebar.radio("Page", ["Check a message", "About"])
+    st.markdown(CSS, unsafe_allow_html=True)
+    st.title("Harassment Severity & Implicit Toxicity Classifier")
     config, models = load_models()
-    (check_page if page == "Check a message" else about_page)(config, models)
+    check_tab, about_tab = st.tabs(["Check a message", "About"])
+    with check_tab:
+        check_page(config, models)
+    with about_tab:
+        about_page(config, models)
 
 
 main()
